@@ -19,19 +19,20 @@ import sys
 
 SPLIT_NAV_CSS = """
 .t2h-split-nav {
-\tmargin: 6px 1ex 10px 1ex;
+\tmax-width: 1040px;
+\tmargin: 2px auto 4px auto;
 }
 .t2h-back-link {
 \tdisplay: inline-block;
-\tpadding: 5px 12px;
+\tpadding: 3px 10px;
 \tbackground: rgba(255, 255, 255, 0.92);
 \tcolor: #1f2937;
 \ttext-decoration: none;
 \tborder-radius: 999px;
 \tborder: 1px solid rgba(0, 0, 0, 0.15);
-\tfont-size: 13px;
+\tfont-size: 12px;
 \tfont-weight: 600;
-\tbox-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+\tbox-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 .t2h-back-link:hover {
 \tbackground: #ffffff;
@@ -44,16 +45,16 @@ SPLIT_NAV_CSS = """
 CHAT_SEARCH_CSS = """
 .t2h-search {
 \tposition: fixed;
-\ttop: 12px;
-\tright: 16px;
+\ttop: 6px;
+\tright: 10px;
 \tz-index: 9999;
 \tfont-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-\tfont-size: 13px;
+\tfont-size: 12px;
 \tcolor: #1f2937;
 }
 .t2h-fab {
-\twidth: 40px;
-\theight: 40px;
+\twidth: 34px;
+\theight: 34px;
 \tborder-radius: 999px;
 \tborder: 1px solid rgba(0, 0, 0, 0.16);
 \tbackground: rgba(255, 255, 255, 0.94);
@@ -62,7 +63,7 @@ CHAT_SEARCH_CSS = """
 \tdisplay: flex;
 \talign-items: center;
 \tjustify-content: center;
-\tbox-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+\tbox-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
 \ttransition: transform 0.12s ease, background-color 0.12s ease;
 }
 .t2h-fab:hover {
@@ -72,16 +73,16 @@ CHAT_SEARCH_CSS = """
 .t2h-panel {
 \tdisplay: none;
 \talign-items: center;
-\tgap: 6px;
+\tgap: 4px;
 \tflex-wrap: wrap;
-\tpadding: 7px 10px;
-\tborder-radius: 14px;
+\tpadding: 4px 8px;
+\tborder-radius: 10px;
 \tborder: 1px solid rgba(0, 0, 0, 0.16);
 \tbackground: rgba(255, 255, 255, 0.96);
 \tbackdrop-filter: blur(8px);
 \t-webkit-backdrop-filter: blur(8px);
-\tbox-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
-\tmax-width: calc(100vw - 32px);
+\tbox-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+\tmax-width: calc(100vw - 20px);
 }
 .t2h-search.t2h-open .t2h-fab {
 \tdisplay: none;
@@ -90,12 +91,12 @@ CHAT_SEARCH_CSS = """
 \tdisplay: flex;
 }
 .t2h-input {
-\twidth: 210px;
-\tmax-width: 52vw;
-\tpadding: 5px 9px;
+\twidth: 165px;
+\tmax-width: 48vw;
+\tpadding: 3px 7px;
 \tborder: 1px solid #cbd5e1;
-\tborder-radius: 8px;
-\tfont-size: 13px;
+\tborder-radius: 6px;
+\tfont-size: 12px;
 \toutline: none;
 \tbackground: #ffffff;
 \tcolor: #111827;
@@ -105,20 +106,20 @@ CHAT_SEARCH_CSS = """
 \tbox-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
 }
 .t2h-select {
-\tmax-width: 135px;
-\tpadding: 5px 7px;
+\tmax-width: 115px;
+\tpadding: 3px 5px;
 \tborder: 1px solid #cbd5e1;
-\tborder-radius: 8px;
-\tfont-size: 12px;
+\tborder-radius: 6px;
+\tfont-size: 11.5px;
 \tbackground: #ffffff;
 \tcolor: #111827;
 \toutline: none;
 }
 .t2h-count {
-\tmin-width: 54px;
+\tmin-width: 42px;
 \ttext-align: center;
 \tfont-variant-numeric: tabular-nums;
-\tfont-size: 12px;
+\tfont-size: 11.5px;
 \tcolor: #4b5563;
 \tuser-select: none;
 }
@@ -127,14 +128,14 @@ CHAT_SEARCH_CSS = """
 \tfont-weight: 600;
 }
 .t2h-btn {
-\tpadding: 4px 8px;
-\tborder-radius: 7px;
+\tpadding: 2px 6px;
+\tborder-radius: 6px;
 \tborder: 1px solid #cbd5e1;
 \tbackground: #f8fafc;
 \tcolor: #1f2937;
-\tfont-size: 12px;
+\tfont-size: 11.5px;
 \tcursor: pointer;
-\tline-height: 1.3;
+\tline-height: 1.25;
 \tuser-select: none;
 }
 .t2h-btn:hover:not(:disabled) {
@@ -1526,6 +1527,7 @@ def main(argv=None):
     )
 
     old_date = ""
+    last_user = None
     pending_msg = False
     skip_continuation = False
     onr = 0
@@ -1711,6 +1713,7 @@ def main(argv=None):
                             current_file = open_new_file(target_filename)
                             current_filename = target_filename
                             old_date = ""  # Reset old_date for new file
+                            last_user = None
                             created_files.add(target_filename)
 
                     if pending_msg:
@@ -1726,6 +1729,7 @@ def main(argv=None):
                             file=current_file,
                         )
                         old_date = date_str
+                        last_user = None
 
                     # Start new message
                     user_class = user
@@ -1733,6 +1737,9 @@ def main(argv=None):
                     if args.name and user == "Ich":
                         user_class = f"Ich {args.name}"
                         display_name = args.name
+                    if user == last_user:
+                        user_class = f"{user_class} same-sender"
+                    last_user = user
 
                     onr += 1
                     msg_id = f"m{onr}"

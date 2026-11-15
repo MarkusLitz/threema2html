@@ -179,6 +179,22 @@ class Threema2HtmlTests(unittest.TestCase):
         self.assertTrue(os.path.exists("chat_2025_06.html"))
         self.assertFalse(os.path.exists("chat_2025_6.html"))
 
+    def test_consecutive_messages_marked_same_sender(self):
+        inp = self._write_input(
+            "[01.01.2026, 10:00] Ich: First\n"
+            "[01.01.2026, 10:01] Ich: Second\n"
+            "[01.01.2026, 10:02] Du: Reply\n"
+            "[01.01.2026, 10:03] Du: Reply 2\n"
+            "[02.01.2026, 09:00] Du: Next day resets\n"
+        )
+        out, _ = self._run_main(["-n", "Markus", inp])
+
+        self.assertIn('<div id="m1" class="Ich Markus">', out)
+        self.assertIn('<div id="m2" class="Ich Markus same-sender">', out)
+        self.assertIn('<div id="m3" class="Du">', out)
+        self.assertIn('<div id="m4" class="Du same-sender">', out)
+        self.assertIn('<div id="m5" class="Du">', out)
+
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_embedded_javascript_syntax(self):
         for label, script in (
