@@ -2,9 +2,11 @@
 """Convert Threema export to nicely formatted HTML."""
 
 import argparse
+import base64
 from datetime import datetime
 import html
 import json
+import mimetypes
 import os
 import re
 import shutil
@@ -16,6 +18,174 @@ import sys
 # because generated archives are opened directly from disk via file:// URLs, where browsers treat each file://
 # path as an opaque origin and block sibling ./lib/default.css, ./media/*, and search_index.js under 'self'.
 # XSS is mitigated via strict html.escape() in Python, script-safe JSON unicode escaping, and zero innerHTML in JS.
+
+DEFAULT_CSS = """
+body {
+\tbackground-color: rgb(239, 235, 233);
+\tbackground-repeat: repeat;
+\tfont-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+\tfont-size: 13px;
+\tline-height: 1.3;
+\tcolor: #111827;
+\tmargin: 0;
+\tpadding: 4px 8px;
+}
+
+div.date {
+\tdisplay: flex;
+\tflex-direction: column;
+\tgap: 2px;
+\tmax-width: 1040px;
+\tmargin: 4px auto;
+\tpadding: 0;
+}
+
+div.date > h2 {
+\talign-self: center;
+\tbackground-color: rgba(186, 230, 253, 0.92);
+\tcolor: #0f172a;
+\tfont-size: 11px;
+\tfont-weight: 600;
+\tline-height: 1.2;
+\twidth: auto;
+\tpadding: 2px 10px;
+\tmargin: 4px 0 2px 0;
+\tborder-radius: 999px;
+\ttext-align: center;
+\tbox-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+div.date > div {
+\talign-self: flex-start;
+\twidth: fit-content;
+\tmax-width: 76%;
+\tbackground-color: #ffffff;
+\tpadding: 3px 8px;
+\tmargin: 2px 0 0 0;
+\tborder: 1px solid rgba(0, 0, 0, 0.09);
+\tborder-radius: 0 9px 9px 9px;
+\tbox-shadow: 0 1px 1px rgba(0, 0, 0, 0.05);
+\ttext-align: left;
+\tbox-sizing: border-box;
+}
+
+div.date > div.Ich {
+\talign-self: flex-end;
+\twidth: fit-content;
+\tmin-width: 0;
+\tmax-width: 76%;
+\tmargin-left: 0;
+\tbackground-color: rgb(220, 248, 198);
+\tborder-radius: 9px 0 9px 9px;
+\ttext-align: left;
+}
+
+div.date > div.same-sender,
+div.date > div.Ich + div.Ich {
+\tmargin-top: 0;
+\tborder-radius: 9px;
+}
+
+body:not(.t2h-filtering) div.date > div.same-sender > h3,
+body:not(.t2h-filtering) div.date > div.Ich + div.Ich > h3 {
+\tdisplay: none;
+}
+
+div.date > #t2h-index-search {
+\talign-self: stretch;
+\twidth: 100%;
+\tmax-width: none;
+\tmargin: 0;
+\tpadding: 0;
+\tbackground: transparent;
+\tborder: none;
+\tbox-shadow: none;
+}
+
+div.date > div > h3 {
+\tmargin: 0 0 1px 0;
+\tfont-size: 11px;
+\tfont-weight: 700;
+\tline-height: 1.15;
+\tcolor: #1d4ed8;
+}
+
+div.date > div.Ich > h3 {
+\tcolor: #15803d;
+}
+
+div.date > div > p.msg {
+\tdisplay: inline;
+\tmargin: 0;
+\tfont-size: 13px;
+\tline-height: 1.3;
+\tword-wrap: break-word;
+\toverflow-wrap: anywhere;
+}
+
+div.date > div > p.msg > br:has(+ a > img) {
+\tdisplay: none;
+}
+
+div.date > div > p.timestamp {
+\tdisplay: inline-block;
+\tfloat: right;
+\tmargin: 3px 0 -1px 8px;
+\tcolor: #6b7280;
+\tfont-size: 10px;
+\tline-height: 1;
+\twhite-space: nowrap;
+}
+
+div.date > div::after {
+\tcontent: "";
+\tdisplay: block;
+\tclear: both;
+}
+
+div.date > ul {
+\tlist-style: none;
+\tpadding: 8px 10px;
+\tmargin: 4px auto;
+\twidth: 100%;
+\tmax-width: 780px;
+\tbox-sizing: border-box;
+\tdisplay: grid;
+\tgrid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+\tgap: 6px;
+\tbackground: rgba(255, 255, 255, 0.92);
+\tborder-radius: 12px;
+\tborder: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+div.date > ul > li > a {
+\tdisplay: block;
+\tpadding: 5px 8px;
+\tborder-radius: 6px;
+\tbackground: #f8fafc;
+\tborder: 1px solid #e2e8f0;
+\tcolor: #1e293b;
+\ttext-decoration: none;
+\tfont-size: 12.5px;
+\tfont-weight: 500;
+\ttext-align: center;
+}
+
+div.date > ul > li > a:hover {
+\tbackground: #e0f2fe;
+\tborder-color: #7dd3fc;
+}
+
+img {
+\tdisplay: block;
+\tmax-width: min(300px, 100%);
+\tmax-height: 200px;
+\twidth: auto;
+\theight: auto;
+\tborder-radius: 6px;
+\tmargin: 3px 0 2px 0;
+}
+"""
 
 SPLIT_NAV_CSS = """
 .t2h-split-nav {
@@ -1420,6 +1590,62 @@ INDEX_SEARCH_JS = r"""
 """
 
 
+def inline_css_assets(css_text, base_dir):
+    """Inline local url(...) assets in CSS as Base64 data URIs and guard against </style>."""
+    base_abs = os.path.abspath(base_dir)
+
+    def repl(match):
+        asset_ref = match.group(2).strip()
+        if not asset_ref or asset_ref.startswith(("data:", "http://", "https://", "//", "#")):
+            return match.group(0)
+        asset_path = os.path.abspath(os.path.join(base_abs, asset_ref))
+        try:
+            if os.path.commonpath([base_abs, asset_path]) != base_abs:
+                return match.group(0)
+        except ValueError:
+            return match.group(0)
+        if not os.path.isfile(asset_path):
+            return match.group(0)
+        mime = mimetypes.guess_type(asset_path)[0] or "application/octet-stream"
+        with open(asset_path, "rb") as af:
+            b64 = base64.b64encode(af.read()).decode("ascii")
+        return f'url("data:{mime};base64,{b64}")'
+
+    result = re.sub(r'url\(\s*(["\']?)([^)"\']+)\1\s*\)', repl, css_text)
+    return re.sub(r"</style", r"<\/style", result, flags=re.IGNORECASE)
+
+
+def load_default_css(script_dir=None):
+    """Load lib/default.css next to this script (inlining assets) or fall back to DEFAULT_CSS."""
+    if script_dir is None:
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+    css_path = os.path.join(script_dir, "lib", "default.css")
+    if os.path.isfile(css_path):
+        with open(css_path, "r", encoding="utf-8") as cf:
+            return inline_css_assets(cf.read(), os.path.dirname(css_path)).strip()
+    return DEFAULT_CSS.strip()
+
+
+def resolve_style_href(style_arg):
+    """Resolve optional external CSS file or directory override to an HTML href string."""
+    if not style_arg:
+        return ""
+    if os.path.isdir(style_arg):
+        default_candidate = os.path.join(style_arg, "default.css")
+        if os.path.isfile(default_candidate):
+            return default_candidate.replace(os.sep, "/")
+        css_files = sorted(
+            f
+            for f in os.listdir(style_arg)
+            if f.lower().endswith(".css")
+            and os.path.isfile(os.path.join(style_arg, f))
+        )
+        if css_files:
+            return os.path.join(style_arg, css_files[0]).replace(os.sep, "/")
+        return default_candidate.replace(os.sep, "/")
+    return style_arg
+
+
 def serialize_js_data(data):
     """Serialize data to JSON safe for embedding inside JavaScript files or <script> tags."""
     raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
@@ -1495,7 +1721,10 @@ def main(argv=None):
         "-m", "--media-folder", default="./media/", help="Media folder"
     )
     parser.add_argument(
-        "-s", "--style-file", default="./lib/default.css", help="CSS style file"
+        "-s",
+        "--style-file",
+        default="./lib/default.css",
+        help="Optional external CSS file or directory to override embedded styles (default: ./lib/default.css; pass '' to disable)",
     )
     parser.add_argument(
         "-w", "--width", type=int, default=480, help="Image width"
@@ -1519,7 +1748,9 @@ def main(argv=None):
 
     input_dir = os.path.dirname(os.path.abspath(args.inputfile))
     safe_title = html.escape(args.title, quote=True)
-    safe_style_file = html.escape(args.style_file, quote=True)
+    embedded_default_css = load_default_css()
+    resolved_style_file = resolve_style_href(args.style_file)
+    safe_style_file = html.escape(resolved_style_file, quote=True)
     enable_search = not args.no_search
 
     message_start_pattern = re.compile(
@@ -1565,19 +1796,19 @@ def main(argv=None):
             file=f,
         )
         print(f"\t<title>{safe_title}</title>", file=f)
-        print(
-            f'\t<link rel="stylesheet" type="text/css" href="{safe_style_file}">',
-            file=f,
-        )
-        css_parts = []
+        css_parts = [embedded_default_css]
         if args.split:
             css_parts.append(SPLIT_NAV_CSS.strip())
         if enable_search:
             css_parts.append(CHAT_SEARCH_CSS.strip())
-        if css_parts:
-            print("\t<style>", file=f)
-            print("\n".join(css_parts), file=f)
-            print("\t</style>", file=f)
+        print("\t<style>", file=f)
+        print("\n".join(css_parts), file=f)
+        print("\t</style>", file=f)
+        if safe_style_file:
+            print(
+                f'\t<link rel="stylesheet" type="text/css" href="{safe_style_file}">',
+                file=f,
+            )
         print("</head>", file=f)
         print("<body>", file=f)
         if args.split:
@@ -1844,14 +2075,17 @@ def main(argv=None):
                     file=f,
                 )
                 print(f"\t<title>{safe_title} - Index</title>", file=f)
-                print(
-                    f'\t<link rel="stylesheet" type="text/css" href="{safe_style_file}">',
-                    file=f,
-                )
+                idx_css_parts = [embedded_default_css]
                 if enable_search:
-                    print("\t<style>", file=f)
-                    print(INDEX_SEARCH_CSS.strip(), file=f)
-                    print("\t</style>", file=f)
+                    idx_css_parts.append(INDEX_SEARCH_CSS.strip())
+                print("\t<style>", file=f)
+                print("\n".join(idx_css_parts), file=f)
+                print("\t</style>", file=f)
+                if safe_style_file:
+                    print(
+                        f'\t<link rel="stylesheet" type="text/css" href="{safe_style_file}">',
+                        file=f,
+                    )
                 print("</head>", file=f)
                 print("<body>", file=f)
                 print('\t<div class="date">', file=f)

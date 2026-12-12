@@ -25,7 +25,7 @@ Convert Threema chat exports into beautiful, standalone, long-term preservation 
   - Strict HTML escaping and script-safe JSON serialization.
   - Zero dangerous DOM sinks (`innerHTML`, `outerHTML`, `document.write`).
   - Path traversal protection for media copies.
-- 🎨 **Customizable Styling**: Clean chat bubble layout via `./lib/default.css`.
+- 🎨 **Self-Contained Styling + Optional Overrides**: Default styles and wallpaper are embedded directly into every generated HTML file (no `lib/` folder required), while an optional external CSS file or directory (e.g., `./lib/default.css` or `-s <path>`) can override them. `./media/` remains separate for media files.
 
 ---
 
@@ -80,7 +80,7 @@ usage: threema2html.py [-h] [-f FROM_DATE] [-t TO_DATE] [-T TITLE] [-n NAME]
 | `-t`, `--to-date` | End date filter in `YYYYMMDD` format | `20701231` |
 | `-T`, `--title` | HTML page `<title>` | `"Threema Export"` |
 | `-m`, `--media-folder` | Destination directory for copied media files | `./media/` |
-| `-s`, `--style-file` | Path or URL to CSS stylesheet | `./lib/default.css` |
+| `-s`, `--style-file` | Optional external CSS file or directory to override embedded styles (`""` disables `<link>`) | `./lib/default.css` |
 | `-w`, `--width` | Thumbnail display width in pixels for inline images | `480` |
 | `--no-search` | Disable embedded JavaScript search engine | *Disabled (search included)* |
 | `-v`, `--verbose` | Enable verbose diagnostic logging to stderr | *False* |
@@ -108,9 +108,11 @@ Generated HTML pages include a fast, offline-compatible (`file://`) JavaScript s
 
 ## Customization
 
-- **Styles**: Tweak `./lib/default.css` to customize bubble colors, fonts, margins, or avatars.
-- **Avatars**: The default CSS includes sample CSS selectors (`div.SenderName::before`) to attach contact avatars.
-- **Background**: Replace `./lib/wallpaper.png` with any repeating pattern or background image.
+Default styles (including `./lib/wallpaper.png` as an inline Base64 background) are embedded directly inside `<style>` in every generated HTML file, so you don't need to ship a `lib/` folder alongside your archive (`./media/` is still used for images, videos, and documents).
+
+- **Styles Override**: Generated HTML includes an optional `<link rel="stylesheet">` *after* the inline `<style>` block. Place your own `./lib/default.css` next to the HTML, or point `-s` to a custom `.css` file or folder (if a folder is given, `default.css` inside it or the first `.css` file is used). Pass `-s ""` to omit the external `<link>` tag completely.
+- **Avatars**: `./lib/default.css` includes sample CSS selectors (`div.SenderName::before`) to attach contact avatars via an override stylesheet.
+- **Background**: Override `body { background-image: ...; }` in your custom stylesheet or replace `./lib/wallpaper.png` before running `threema2html.py`.
 
 ---
 

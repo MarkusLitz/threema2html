@@ -195,6 +195,44 @@ class Threema2HtmlTests(unittest.TestCase):
         self.assertIn('<div id="m4" class="Du same-sender">', out)
         self.assertIn('<div id="m5" class="Du">', out)
 
+    def test_default_css_and_wallpaper_embedded_with_override_link_after_style(self):
+        inp = self._write_input("[01.01.2026, 10:00] Ich: Self-contained CSS\n")
+        out, _ = self._run_main([inp])
+
+        self.assertIn("div.date > div.Ich", out)
+        self.assertIn("data:image/png;base64,", out)
+        self.assertIn('<link rel="stylesheet" type="text/css" href="./lib/default.css">', out)
+        self.assertLess(out.index("</style>"), out.index('<link rel="stylesheet"'))
+
+        self._run_main(["--split", "year", inp])
+        for filename in ("chat_2026.html", "index.html"):
+            with open(filename, "r", encoding="utf-8") as f:
+                content = f.read()
+            self.assertIn("div.date > div.Ich", content)
+            self.assertIn("data:image/png;base64,", content)
+            self.assertIn('<link rel="stylesheet" type="text/css" href="./lib/default.css">', content)
+            self.assertLess(content.index("</style>"), content.index('<link rel="stylesheet"'))
+
+    def test_style_file_directory_override_and_disable(self):
+        inp = self._write_input("[01.01.2026, 10:00] Ich: Custom CSS test\n")
+        theme_dir = os.path.join(self.tmpdir, "custom_theme")
+        os.makedirs(theme_dir, exist_ok=True)
+        with open(os.path.join(theme_dir, "dark.css"), "w", encoding="utf-8") as f:
+            f.write("body { background: #111; }\n")
+
+        out, _ = self._run_main(["-s", "custom_theme", inp])
+        self.assertIn('href="custom_theme/dark.css"', out)
+        self.assertLess(out.index("</style>"), out.index('<link rel="stylesheet"'))
+
+        with open(os.path.join(theme_dir, "default.css"), "w", encoding="utf-8") as f:
+            f.write("body { background: #222; }\n")
+        out_default, _ = self._run_main(["-s", "custom_theme", inp])
+        self.assertIn('href="custom_theme/default.css"', out_default)
+
+        out_no_link, _ = self._run_main(["-s", "", inp])
+        self.assertNotIn('<link rel="stylesheet"', out_no_link)
+        self.assertIn("div.date > div.Ich", out_no_link)
+
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_embedded_javascript_syntax(self):
         for label, script in (
