@@ -185,6 +185,20 @@ img {
 \tborder-radius: 6px;
 \tmargin: 3px 0 2px 0;
 }
+
+@media (max-width: 600px) {
+\tbody {
+\t\tpadding: 3px 4px;
+\t}
+\tdiv.date > div,
+\tdiv.date > div.Ich {
+\t\tmax-width: 88%;
+\t}
+\tdiv.date > ul {
+\t\tgrid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+\t\tpadding: 6px;
+\t}
+}
 """
 
 SPLIT_NAV_CSS = """
@@ -235,6 +249,7 @@ CHAT_SEARCH_CSS = """
 \tjustify-content: center;
 \tbox-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
 \ttransition: transform 0.12s ease, background-color 0.12s ease;
+\ttouch-action: manipulation;
 }
 .t2h-fab:hover {
 \tbackground: #ffffff;
@@ -307,6 +322,7 @@ CHAT_SEARCH_CSS = """
 \tcursor: pointer;
 \tline-height: 1.25;
 \tuser-select: none;
+\ttouch-action: manipulation;
 }
 .t2h-btn:hover:not(:disabled) {
 \tbackground: #e2e8f0;
@@ -333,6 +349,7 @@ body.t2h-filtering div.date > div:not(.t2h-hit) {
 }
 body.t2h-filtering div.date > div.t2h-hit {
 \tcursor: pointer;
+\ttouch-action: manipulation;
 }
 mark.t2h-mark {
 \tbackground-color: #fef08a;
@@ -351,6 +368,48 @@ div.t2h-active-msg mark.t2h-mark {
 ::highlight(t2h-active) {
 \tbackground-color: #fb923c;
 \tcolor: #111827;
+}
+@media (max-width: 640px), (pointer: coarse) {
+\t.t2h-fab {
+\t\twidth: 44px;
+\t\theight: 44px;
+\t}
+\t.t2h-search.t2h-open {
+\t\tleft: 6px;
+\t\tright: 6px;
+\t\ttop: max(6px, env(safe-area-inset-top, 6px));
+\t}
+\t.t2h-panel {
+\t\twidth: 100%;
+\t\tmax-width: none;
+\t\tbox-sizing: border-box;
+\t\tgap: 6px;
+\t\tpadding: 6px 8px;
+\t}
+\t.t2h-input {
+\t\tflex: 1 1 150px;
+\t\twidth: auto;
+\t\tmax-width: none;
+\t\tmin-height: 36px;
+\t\tpadding: 6px 8px;
+\t\tfont-size: 16px;
+\t}
+\t.t2h-select {
+\t\tmin-height: 36px;
+\t\tmax-width: 46vw;
+\t\tpadding: 6px;
+\t\tfont-size: 16px;
+\t}
+\t.t2h-count {
+\t\tfont-size: 13px;
+\t\tmin-width: 46px;
+\t}
+\t.t2h-btn {
+\t\tmin-width: 36px;
+\t\tmin-height: 36px;
+\t\tpadding: 6px 10px;
+\t\tfont-size: 14px;
+\t}
 }
 @media print {
 \t.t2h-search { display: none !important; }
@@ -392,6 +451,14 @@ CHAT_SEARCH_JS = r"""
   var markedMsgs = new Set();
   var observer = null;
   var rafFilterId = 0;
+  var inputDebounceId = 0;
+
+  function cancelInputDebounce() {
+    if (inputDebounceId) {
+      clearTimeout(inputDebounceId);
+      inputDebounceId = 0;
+    }
+  }
 
   function createSearchIcon(size) {
     var ns = "http://www.w3.org/2000/svg";
@@ -932,6 +999,7 @@ CHAT_SEARCH_JS = r"""
   }
 
   function closeSearch() {
+    cancelInputDebounce();
     input.value = "";
     senderSelect.value = "";
     if (filterOnly) {
@@ -966,7 +1034,12 @@ CHAT_SEARCH_JS = r"""
     filterOnly = !filterOnly;
     filterBtn.classList.toggle("t2h-active-toggle", filterOnly);
     filterBtn.setAttribute("aria-pressed", filterOnly ? "true" : "false");
-    applyFilterState(isQueryActiveNow());
+    if (inputDebounceId) {
+      cancelInputDebounce();
+      executeSearch(null, false);
+    } else {
+      applyFilterState(isQueryActiveNow());
+    }
     if (!filterOnly && prevActiveEl) {
       requestAnimationFrame(function () {
         if (prevActiveEl) {
@@ -977,16 +1050,27 @@ CHAT_SEARCH_JS = r"""
   });
 
   input.addEventListener("input", function () {
-    executeSearch(null, true);
+    cancelInputDebounce();
+    var delay = msgEls.length > 5000 ? 150 : 60;
+    inputDebounceId = setTimeout(function () {
+      inputDebounceId = 0;
+      executeSearch(null, true);
+    }, delay);
   });
 
   senderSelect.addEventListener("change", function () {
+    cancelInputDebounce();
     executeSearch(null, true);
   });
 
   input.addEventListener("keydown", function (e) {
     if (e.key === "Enter") {
       e.preventDefault();
+      if (inputDebounceId) {
+        cancelInputDebounce();
+        executeSearch(null, true);
+        return;
+      }
       if (e.shiftKey) {
         stepNewer();
       } else {
@@ -1038,6 +1122,7 @@ CHAT_SEARCH_JS = r"""
 
   document.addEventListener("dblclick", function (e) {
     if (!filterOnly || !matches.length) return;
+    if (e.target.closest && e.target.closest("a")) return;
     var msgDiv = e.target.closest ? e.target.closest("div.date > div.t2h-hit") : null;
     if (!msgDiv) return;
     filterOnly = false;
@@ -1078,6 +1163,7 @@ CHAT_SEARCH_JS = r"""
       }
     }
     if (qParam || sParam) {
+      cancelInputDebounce();
       ensureIndex();
       container.classList.add("t2h-open");
       input.value = qParam;
@@ -1159,6 +1245,7 @@ INDEX_SEARCH_CSS = """
 \tbackground: #f8fafc;
 \tcursor: pointer;
 \tfont-size: 13px;
+\ttouch-action: manipulation;
 }
 #t2h-index-search .t2h-idx-clear:hover {
 \tbackground: #e2e8f0;
@@ -1222,9 +1309,30 @@ INDEX_SEARCH_CSS = """
 \tfont-size: 13px;
 \tfont-weight: 600;
 \talign-self: center;
+\ttouch-action: manipulation;
 }
 #t2h-index-search .t2h-idx-more:hover {
 \tbackground: #e2e8f0;
+}
+@media (max-width: 640px), (pointer: coarse) {
+\t#t2h-index-search .t2h-idx-box {
+\t\tmargin: 8px auto;
+\t\tpadding: 10px;
+\t}
+\t#t2h-index-search .t2h-idx-input,
+\t#t2h-index-search .t2h-idx-select {
+\t\tfont-size: 16px;
+\t\tmin-height: 40px;
+\t}
+\t#t2h-index-search .t2h-idx-input {
+\t\tflex: 1 1 100%;
+\t}
+\t#t2h-index-search .t2h-idx-clear,
+\t#t2h-index-search .t2h-idx-more {
+\t\tmin-height: 40px;
+\t\tpadding: 8px 14px;
+\t\tfont-size: 14px;
+\t}
 }
 """
 
@@ -1243,6 +1351,14 @@ INDEX_SEARCH_JS = r"""
   var currentMatches = [];
   var currentTokens = [];
   var renderedCount = 0;
+  var inputDebounceId = 0;
+
+  function cancelInputDebounce() {
+    if (inputDebounceId) {
+      clearTimeout(inputDebounceId);
+      inputDebounceId = 0;
+    }
+  }
 
   var mount = document.getElementById("t2h-index-search");
   if (!mount) return;
@@ -1543,10 +1659,20 @@ INDEX_SEARCH_JS = r"""
 
   input.addEventListener("focus", ensureIndexLoaded);
   senderSelect.addEventListener("focus", ensureIndexLoaded);
-  input.addEventListener("input", runGlobalSearch);
-  senderSelect.addEventListener("change", runGlobalSearch);
+  input.addEventListener("input", function () {
+    cancelInputDebounce();
+    inputDebounceId = setTimeout(function () {
+      inputDebounceId = 0;
+      runGlobalSearch();
+    }, 120);
+  });
+  senderSelect.addEventListener("change", function () {
+    cancelInputDebounce();
+    runGlobalSearch();
+  });
 
   clearBtn.addEventListener("click", function () {
+    cancelInputDebounce();
     input.value = "";
     senderSelect.value = "";
     resultsEl.replaceChildren();
@@ -1555,8 +1681,13 @@ INDEX_SEARCH_JS = r"""
   });
 
   input.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") {
+    if (e.key === "Enter" && inputDebounceId) {
       e.preventDefault();
+      cancelInputDebounce();
+      runGlobalSearch();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      cancelInputDebounce();
       input.value = "";
       senderSelect.value = "";
       resultsEl.replaceChildren();

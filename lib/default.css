@@ -165,6 +165,20 @@ img {
     margin: 3px 0 2px 0;
 }
 
+@media (max-width: 600px) {
+    body {
+        padding: 3px 4px;
+    }
+    div.date > div,
+    div.date > div.Ich {
+        max-width: 88%;
+    }
+    div.date > ul {
+        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+        padding: 6px;
+    }
+}
+
 /* Optional per-sender avatar icons:
 div.SenderName::before {
     content: url(sender.face.icon);

@@ -233,6 +233,24 @@ class Threema2HtmlTests(unittest.TestCase):
         self.assertNotIn('<link rel="stylesheet"', out_no_link)
         self.assertIn("div.date > div.Ich", out_no_link)
 
+    def test_mobile_responsive_css_and_search_debounce(self):
+        inp = self._write_input("[01.01.2026, 10:00] Ich: Mobile layout test\n")
+        out, _ = self._run_main([inp])
+
+        self.assertIn("@media (max-width: 600px)", out)
+        self.assertIn("max-width: 88%", out)
+        self.assertIn("@media (max-width: 640px), (pointer: coarse)", out)
+        self.assertIn("font-size: 16px", out)
+        self.assertIn("touch-action: manipulation", out)
+        self.assertIn("cancelInputDebounce", threema2html.CHAT_SEARCH_JS)
+        self.assertIn("cancelInputDebounce", threema2html.INDEX_SEARCH_JS)
+
+        self._run_main(["--split", "year", inp])
+        with open("index.html", "r", encoding="utf-8") as f:
+            idx_html = f.read()
+        self.assertIn("@media (max-width: 640px), (pointer: coarse)", idx_html)
+        self.assertIn("font-size: 16px", idx_html)
+
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_embedded_javascript_syntax(self):
         for label, script in (
